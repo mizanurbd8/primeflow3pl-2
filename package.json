@@ -1,16 +1,30 @@
 {
   "name": "primeflow3pl",
-  "version": "1.0.0",
-  "description": "PrimeFlow3pl - Third Party Logistics Website",
-  "main": "server.js",
+  "version": "2.0.0",
+  "description": "PrimeFlow3pl - Third Party Logistics Website (Next.js)",
+  "private": true,
   "scripts": {
-    "start": "node server.js",
-    "dev": "node server.js"
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "export": "next build && next export"
   },
-  "keywords": ["3pl", "logistics", "fba", "warehouse"],
+  "keywords": ["3pl", "logistics", "fba", "warehouse", "nextjs", "react"],
   "author": "PrimeFlow3pl",
   "license": "ISC",
   "dependencies": {
-    "express": "^4.18.2"
+    "next": "^14.0.0",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "lucide-react": "^0.294.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/react": "^18.2.0",
+    "@types/react-dom": "^18.2.0",
+    "eslint": "^8.57.0",
+    "eslint-config-next": "^14.0.0",
+    "typescript": "^5.3.0"
   }
 }

@@ -1,7 +1,9 @@
 module.exports = {
   apps: [{
     name: 'primeflow3pl',
-    script: 'server.js',
+    script: 'npm',
+    args: 'start',
+    cwd: '/var/www/primeflow3pl',
     instances: 'max',
     exec_mode: 'cluster',
     env: {
@@ -15,9 +17,10 @@ module.exports = {
     max_memory_restart: '1G',
     node_args: '--max-old-space-size=1024',
     watch: false,
-    ignore_watch: ['node_modules', 'logs'],
+    ignore_watch: ['node_modules', 'logs', '.next'],
     restart_delay: 4000,
     max_restarts: 10,
-    min_uptime: '10s'
+    min_uptime: '10s',
+    kill_timeout: 5000
   }]
 };

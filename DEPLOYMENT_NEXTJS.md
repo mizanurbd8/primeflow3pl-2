@@ -1,7 +1,7 @@
-# PrimeFlow3pl AWS EC2 Deployment Guide
+# PrimeFlow3pl Next.js AWS EC2 Deployment Guide
 
 ## Overview
-This guide will help you deploy your PrimeFlow3pl Node.js application to an AWS EC2 Ubuntu instance.
+This guide will help you deploy your Next.js PrimeFlow3pl application to an AWS EC2 Ubuntu instance.
 
 ## Prerequisites
 - AWS account with EC2 access
@@ -15,9 +15,9 @@ This guide will help you deploy your PrimeFlow3pl Node.js application to an AWS 
    - Click "Launch Instances"
 
 2. **Configure Instance**
-   - **Name**: PrimeFlow3pl-Server
+   - **Name**: PrimeFlow3pl-NextJS
    - **AMI**: Ubuntu Server 22.04 LTS
-   - **Instance Type**: t3.micro (free tier eligible) or t3.small for better performance
+   - **Instance Type**: t3.small or higher (Next.js needs more memory)
    - **Key Pair**: Create or select an SSH key pair
    - **Security Group**: Configure with these rules:
      - SSH (Port 22): Your IP address
@@ -25,7 +25,7 @@ This guide will help you deploy your PrimeFlow3pl Node.js application to an AWS 
      - HTTPS (Port 443): Anywhere (0.0.0.0/0)
 
 3. **Storage**
-   - Default 8GB is sufficient, but 20GB recommended for logs and future growth
+   - Minimum 20GB recommended for Next.js build files
 
 4. **Launch Instance**
 
@@ -34,9 +34,6 @@ This guide will help you deploy your PrimeFlow3pl Node.js application to an AWS 
 ```bash
 # Using SSH key
 ssh -i "your-key.pem" ubuntu@your-ec2-public-ip
-
-# Or using PuTTY on Windows
-# Load your .pem key and connect to ubuntu@your-ec2-public-ip
 ```
 
 ## Step 3: Setup Server Environment
@@ -81,22 +78,39 @@ scp -i "your-key.pem" -r /path/to/primeflow3pl/* ubuntu@your-ec2-public-ip:/var/
 git clone https://github.com/yourusername/primeflow3pl.git .
 
 # Install dependencies
-npm install --production
+npm install
+
+# Build the application
+npm run build
 ```
 
-## Step 5: Configure Nginx Reverse Proxy
+## Step 5: Configure Nginx for Next.js
 
 ```bash
 # Create Nginx site configuration
 sudo nano /etc/nginx/sites-available/primeflow3pl
 ```
 
-Add the following configuration (copy from `nginx-config` file in this repo):
+Add the following configuration:
 
 ```nginx
 server {
     listen 80;
     server_name your-domain.com your-ec2-public-ip;
+
+    # Security headers
+    add_header X-Frame-Options "SAMEORIGIN" always;
+    add_header X-XSS-Protection "1; mode=block" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "no-referrer-when-downgrade" always;
+    add_header Content-Security-Policy "default-src 'self' http: https: data: blob: 'unsafe-inline'" always;
+
+    # Gzip compression
+    gzip on;
+    gzip_vary on;
+    gzip_min_length 1024;
+    gzip_proxied expired no-cache no-store private must-revalidate auth;
+    gzip_types text/plain text/css text/xml text/javascript application/x-javascript application/xml+rss application/javascript application/json;
 
     location / {
         proxy_pass http://localhost:3000;
@@ -108,6 +122,33 @@ server {
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_cache_bypass $http_upgrade;
+
+        # Timeout settings
+        proxy_connect_timeout 60s;
+        proxy_send_timeout 60s;
+        proxy_read_timeout 60s;
+    }
+
+    # Static file caching
+    location /_next/static/ {
+        alias /var/www/primeflow3pl/.next/static/;
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+    }
+
+    # Static assets
+    location /images/ {
+        alias /var/www/primeflow3pl/public/images/;
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+    }
+
+    # Error pages
+    error_page 404 /404.html;
+    error_page 500 502 503 504 /50x.html;
+    
+    location = /50x.html {
+        root /usr/share/nginx/html;
     }
 }
 ```
@@ -127,14 +168,14 @@ sudo systemctl restart nginx
 sudo systemctl enable nginx
 ```
 
-## Step 6: Start Application with PM2
+## Step 6: Start Next.js Application with PM2
 
 ```bash
 # Navigate to application directory
 cd /var/www/primeflow3pl
 
-# Start application with PM2
-pm2 start server.js --name "primeflow3pl"
+# Start application with PM2 using ecosystem config
+pm2 start ecosystem.config.js
 
 # Save PM2 configuration
 pm2 save
@@ -208,15 +249,22 @@ pm2 monit
 - **Application logs**: `pm2 logs primeflow3pl`
 - **Nginx access logs**: `/var/log/nginx/access.log`
 - **Nginx error logs**: `/var/log/nginx/error.log`
-- **System logs**: `journalctl -u nginx`
+- **Next.js build logs**: Check PM2 logs
 
-### Backup Strategy
+### Update Workflow
 ```bash
-# Create backup script
-sudo nano /home/ubuntu/backup.sh
-```
+# On your local machine - commit and push changes
+git add .
+git commit -m "Your changes"
+git push origin main
 
-Add backup commands and set up cron job for automated backups.
+# On EC2 - pull changes and rebuild
+cd /var/www/primeflow3pl
+git pull origin main
+npm install
+npm run build
+pm2 restart primeflow3pl
+```
 
 ## Troubleshooting
 
@@ -227,12 +275,33 @@ Add backup commands and set up cron job for automated backups.
    - Check Nginx status: `sudo systemctl status nginx`
    - Check ports: `sudo netstat -tlnp | grep :80`
 
-2. **Permission errors**
-   - Ensure correct file ownership: `sudo chown -R ubuntu:ubuntu /var/www/primeflow3pl`
+2. **Build errors**
+   - Check Node.js version: `node --version` (should be 18+)
+   - Clear Next.js cache: `rm -rf .next`
+   - Rebuild: `npm run build`
 
-3. **Nginx configuration errors**
+3. **Memory issues**
+   - Monitor memory: `pm2 monit`
+   - Consider upgrading EC2 instance type
+   - Adjust PM2 memory limits in ecosystem.config.js
+
+4. **Nginx configuration errors**
    - Test configuration: `sudo nginx -t`
    - Check error logs: `sudo tail -f /var/log/nginx/error.log`
+
+## Performance Optimization
+
+1. **Enable Next.js production optimizations**
+   - Already enabled with `npm run build`
+
+2. **Configure Nginx caching**
+   - Static files are cached for 1 year
+   - Next.js static assets are cached separately
+
+3. **Monitor performance**
+   - Set up CloudWatch monitoring
+   - Use PM2 monitoring
+   - Consider CDN for static assets
 
 ## Security Recommendations
 
@@ -242,19 +311,9 @@ Add backup commands and set up cron job for automated backups.
 4. **Monitoring**: Set up CloudWatch alerts for CPU/memory usage
 5. **Backups**: Regular application and database backups
 
-## Domain Configuration (Optional)
-
-1. **Point your domain to EC2**
-   - Go to your domain registrar
-   - Create A record pointing to your EC2 public IP
-   - Create CNAME record for www (optional)
-
-2. **Update Nginx configuration**
-   - Replace `your-ec2-public-ip` with your actual domain name
-
 ## Cost Optimization
 
-- Use t3.micro for development/testing (free tier)
+- Use t3.small for production (Next.js needs more memory than t3.micro)
 - Monitor CloudWatch metrics
 - Set up billing alerts
 - Consider Reserved Instances for production
@@ -263,17 +322,14 @@ Add backup commands and set up cron job for automated backups.
 
 ## Quick Deployment Script
 
-For automated deployment, you can use the `deploy.sh` script included in this repository.
+For automated deployment, you can use the `deploy-nextjs.sh` script included in this repository.
 
 ```bash
 # Make it executable
-chmod +x deploy.sh
+chmod +x deploy-nextjs.sh
 
 # Run deployment
-./deploy.sh
+./deploy-nextjs.sh
 ```
 
-This script automates most of the steps above. Make sure to update the configuration variables at the top of the script before running. Thank You.
-
-
-
+This script automates most of the steps above. Make sure to update the configuration variables at the top of the script before running.

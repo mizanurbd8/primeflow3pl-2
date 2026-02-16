@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# PrimeFlow3pl Deployment Script
+# PrimeFlow3pl Next.js Deployment Script
 # This script automates the deployment process on Ubuntu EC2
 
 set -e  # Exit on any error
@@ -11,7 +11,7 @@ EC2_IP=$(curl -s http://checkip.amazonaws.com)  # Auto-detect public IP
 APP_DIR="/var/www/primeflow3pl"
 APP_NAME="primeflow3pl"
 
-echo "🚀 Starting PrimeFlow3pl deployment..."
+echo "🚀 Starting PrimeFlow3pl Next.js deployment..."
 echo "📍 EC2 Public IP: $EC2_IP"
 echo "🌐 Domain: $DOMAIN_NAME"
 
@@ -89,13 +89,17 @@ cd $APP_DIR
 
 # Install dependencies
 print_status "Installing Node.js dependencies..."
-npm install --production
+npm install
+
+# Build Next.js application
+print_status "Building Next.js application..."
+npm run build
 
 # Create logs directory
 mkdir -p logs
 
 # Configure Nginx
-print_status "Configuring Nginx..."
+print_status "Configuring Nginx for Next.js..."
 sudo tee /etc/nginx/sites-available/$APP_NAME > /dev/null <<EOF
 server {
     listen 80;
@@ -113,7 +117,7 @@ server {
     gzip_vary on;
     gzip_min_length 1024;
     gzip_proxied expired no-cache no-store private must-revalidate auth;
-    gzip_types text/plain text/css text/xml text/javascript application/x-javascript application/xml+rss application/javascript;
+    gzip_types text/plain text/css text/xml text/javascript application/x-javascript application/xml+rss application/javascript application/json;
 
     location / {
         proxy_pass http://localhost:3000;
@@ -133,10 +137,17 @@ server {
     }
 
     # Static file caching
-    location ~* \.(jpg|jpeg|png|gif|ico|css|js)$ {
+    location /_next/static/ {
+        alias $APP_DIR/.next/static/;
         expires 1y;
         add_header Cache-Control "public, immutable";
-        proxy_pass http://localhost:3000;
+    }
+
+    # Static assets
+    location /images/ {
+        alias $APP_DIR/public/images/;
+        expires 1y;
+        add_header Cache-Control "public, immutable";
     }
 
     # Error pages
@@ -164,11 +175,11 @@ sudo systemctl restart nginx
 sudo systemctl enable nginx
 
 # Start application with PM2
-print_status "Starting application with PM2..."
+print_status "Starting Next.js application with PM2..."
 if [ -f "ecosystem.config.js" ]; then
     pm2 start ecosystem.config.js
 else
-    pm2 start server.js --name "$APP_NAME"
+    pm2 start npm --name "$APP_NAME" -- start
 fi
 
 # Save PM2 configuration
@@ -187,7 +198,7 @@ sudo ufw --force enable
 # Print deployment summary
 echo ""
 echo "🎉 ============================================"
-echo "🎉 PrimeFlow3pl Deployment Complete!"
+echo "🎉 PrimeFlow3pl Next.js Deployment Complete!"
 echo "🎉 ============================================"
 echo ""
 echo "📍 Application URL: http://$EC2_IP"
@@ -202,6 +213,7 @@ echo "   - Restart app: pm2 restart $APP_NAME"
 echo "   - Stop app: pm2 stop $APP_NAME"
 echo "   - Monitor: pm2 monit"
 echo "   - Nginx status: sudo systemctl status nginx"
+echo "   - Rebuild app: cd $APP_DIR && npm run build && pm2 restart $APP_NAME"
 echo ""
 echo "📝 Next Steps:"
 echo "   1. Update your domain DNS to point to: $EC2_IP"
