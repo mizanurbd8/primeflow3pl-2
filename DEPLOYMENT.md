@@ -273,4 +273,7 @@ chmod +x deploy.sh
 ./deploy.sh
 ```
 
-This script automates most of the steps above. Make sure to update the configuration variables at the top of the script before running.
+This script automates most of the steps above. Make sure to update the configuration variables at the top of the script before running. Thank You.
+
+
+
